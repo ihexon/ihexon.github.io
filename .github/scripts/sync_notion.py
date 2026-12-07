@@ -105,28 +105,31 @@ def published_pages(token, data_source_id):
         body["start_cursor"] = result["next_cursor"]
 
 
+def download_image(url, bundle, stem):
+    if urlsplit(url).scheme != "https":
+        raise RuntimeError("An image has no HTTPS download URL.")
+    try:
+        with urlopen(url, timeout=30) as response:
+            media_type = response.headers.get_content_type()
+            extension = IMAGE_EXTENSIONS.get(media_type)
+            if extension is None:
+                raise RuntimeError(f"Unsupported Notion image media type: {media_type}.")
+            name = f"{stem}{extension}"
+            with (bundle / name).open("wb") as image_file:
+                copyfileobj(response, image_file)
+    except (URLError, TimeoutError):
+        raise RuntimeError("Could not download an image from the Notion page.") from None
+    return name
+
+
 def replace_images(markdown, bundle):
     assets = {}
 
     def download(url):
         url = unescape(url.strip("<>"))
-        if url in assets:
-            return assets[url]
-        if urlsplit(url).scheme != "https":
-            raise RuntimeError("An image has no HTTPS download URL.")
-        try:
-            with urlopen(url, timeout=30) as response:
-                media_type = response.headers.get_content_type()
-                extension = IMAGE_EXTENSIONS.get(media_type)
-                if extension is None:
-                    raise RuntimeError(f"Unsupported Notion image media type: {media_type}.")
-                name = f"image-{len(assets) + 1}{extension}"
-                with (bundle / name).open("wb") as image_file:
-                    copyfileobj(response, image_file)
-        except (URLError, TimeoutError):
-            raise RuntimeError("Could not download an image from the Notion page.") from None
-        assets[url] = name
-        return name
+        if url not in assets:
+            assets[url] = download_image(url, bundle, f"image-{len(assets) + 1}")
+        return assets[url]
 
     def convert_image_tag(match):
         source = re.search(r'\bsource="([^"]+)"', match["attributes"])
@@ -180,6 +183,13 @@ def write_post(token, page, bundle):
     if document.get("truncated") or document.get("unknown_block_ids"):
         raise RuntimeError("Notion returned incomplete page content.")
     bundle.mkdir()
+    cover = page.get("cover")
+    if cover:
+        cover_url = cover.get(cover.get("type"), {}).get("url")
+        if not cover_url:
+            raise RuntimeError("The Notion page cover has no download URL.")
+        front_matter["featureimage"] = download_image(cover_url, bundle, "feature")
+        front_matter["showHero"] = True
     markdown = replace_images(document["markdown"], bundle)
     header = json.dumps(front_matter, ensure_ascii=False, indent=2)
     (bundle / "index.md").write_text(f"{header}\n\n{markdown.strip()}\n", encoding="utf-8")
