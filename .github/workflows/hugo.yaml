@@ -57,6 +57,14 @@ jobs:
           HUGO_ENV: production
         run: |
           hugo --gc --minify --baseURL "${{ steps.pages.outputs.base_url }}/"
+          for article in content/posts/notion-*/index.md; do
+            [[ -f "$article" ]] || continue
+            relative_path="${article#content/}"
+            if [[ ! -s "public/${relative_path%.md}.html" ]]; then
+              echo "Hugo did not render $article"
+              exit 1
+            fi
+          done
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5

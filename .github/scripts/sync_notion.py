@@ -173,6 +173,7 @@ def write_post(token, page, bundle):
     front_matter = {
         "title": title,
         "date": publish_date.get("start") or page["created_time"],
+        "publishDate": page["created_time"],
         "tags": [tag["name"] for tag in tags],
     }
     document = notion_request(token, f"pages/{page['id']}/markdown")
@@ -182,6 +183,7 @@ def write_post(token, page, bundle):
     markdown = replace_images(document["markdown"], bundle)
     header = json.dumps(front_matter, ensure_ascii=False, indent=2)
     (bundle / "index.md").write_text(f"{header}\n\n{markdown.strip()}\n", encoding="utf-8")
+    print(f"Prepared {bundle.name}: date {front_matter['date']}, publishDate {front_matter['publishDate']}.")
 
 
 def main():
