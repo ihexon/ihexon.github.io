@@ -38,6 +38,12 @@ enableEmoji = true
 [outputs]
   home = ["HTML", "RSS", "JSON"]
 
+[[cascade]]
+  [cascade.target]
+    path = "/posts/notion-42fa059ca45380d39dd7cd8c7d5ead8e"
+  [cascade.params]
+    centerArticleText = true
+
 [related]
   threshold = 0
   toLower = false

@@ -1,0 +1,13 @@
+{{- if .Params.centerArticleText }}
+  <style>
+    article > section.prose > .max-w-fit {
+      width: 100%;
+      max-width: none;
+    }
+
+    .article-content {
+      margin-inline: auto;
+      text-align: center;
+    }
+  </style>
+{{- end }}
