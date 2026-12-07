@@ -17,7 +17,7 @@ title = "IHEXON BLOG"
 [params.author]
   name = "IHEXON"
   email = "zzheasy@gmail.com"
-  image = "https://avatars.githubusercontent.com/u/14349453"
+  image = "img/author.jpg"
 #   imageQuality = 96
   headline = "Do You Hear the People Sing ?"
   bio = "Do You Hear the People Sing ?"
