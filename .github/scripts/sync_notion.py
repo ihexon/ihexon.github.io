@@ -15,6 +15,7 @@ from uuid import UUID
 
 
 API_VERSION = "2026-12-01"
+PUBLISH_STATUS = "Done"
 FENCE = re.compile(r"^[ \t]*(?P<marker>`{3,}|~{3,})(?P<info>.*)$")
 MARKDOWN_IMAGE = re.compile(
     r"(?P<prefix>^[ \t]*!\[(?:\\.|[^\]\\\r\n])*\]\()"
@@ -56,11 +57,18 @@ def notion_request(token, endpoint, body=None):
                 time.sleep(delay)
                 continue
             hint = {
-                400: " Check that Status is a Status property with a Published option.",
                 401: " Check NOTION_TOKEN.",
                 403: " Enable Read content on the Notion connection.",
                 404: " Check the data source ID and add the connection to the database.",
             }.get(error.code, "")
+            if error.code == 400:
+                try:
+                    message = json.loads(error.read(4096)).get("message", "")
+                except (ValueError, AttributeError):
+                    message = ""
+                if message:
+                    detail = " ".join(message.replace(token, "[redacted]").split())
+                    hint = f" {detail[:400]}"
             path = endpoint.split("?", 1)[0]
             raise RuntimeError(f"Notion returned HTTP {error.code} for {path}.{hint}") from None
         except URLError:
@@ -73,12 +81,15 @@ def published_pages(token, data_source_id):
     status_property = schema.get("status", {})
     if status_property.get("type") != "status":
         raise RuntimeError("The data source must have a property named Status of type Status.")
+    options = status_property["status"]["options"]
+    if not any(option["name"] == PUBLISH_STATUS for option in options):
+        raise RuntimeError(f"Add the {PUBLISH_STATUS} option to Status and select it on the article.")
     status_name = status_property["name"]
     fields = ["title", status_name]
     fields.extend(schema[name]["name"] for name in ("publish date", "tags") if name in schema)
     projection = urlencode({"filter_properties": fields}, doseq=True)
     endpoint = f"data_sources/{data_source_id}/query?{projection}"
-    body = {"filter": {"property": status_name, "status": {"equals": "Published"}}}
+    body = {"filter": {"property": status_name, "status": {"equals": PUBLISH_STATUS}}}
     while True:
         result = notion_request(token, endpoint, body)
         if result.get("request_status", {}).get("type") == "incomplete":
@@ -86,7 +97,7 @@ def published_pages(token, data_source_id):
         for page in result["results"]:
             if page["object"] == "page" and not page.get("in_trash"):
                 status = page["properties"].get(status_name, {}).get("status") or {}
-                if status.get("name") != "Published":
+                if status.get("name") != PUBLISH_STATUS:
                     raise RuntimeError(f"Could not verify the published status of Notion page {page['id']}.")
                 yield page
         if not result["has_more"]:
